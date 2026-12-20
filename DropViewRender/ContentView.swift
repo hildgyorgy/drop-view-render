@@ -431,3 +431,145 @@ private struct IntegerField: View {
             }
     }
 }
+
+/// The everyday surface. Detailed quality controls and logs stay available on demand.
+struct MenuPanelView: View {
+    @EnvironmentObject private var model: RenderQueueModel
+    @EnvironmentObject private var bridge: BrowserBridge
+    @State private var targeted = false
+    let showDetails: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "cube.transparent.fill")
+                    .font(.title2).foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Drop & View Render").font(.headline)
+                    Text(model.isRendering ? "Cycles is rendering" : model.preparingBlenderJobID != nil ? "Preparing Blender scene…" : "Your scene, ready for Cycles")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Menu {
+                    Button("Scene Settings & Logs…", action: showDetails)
+                    Button("Choose Blender…") { model.chooseBlender() }
+                    Divider()
+                    Text(bridge.status)
+                    ForEach(bridge.connectedOrigins, id: \.self) { Text($0) }
+                    Button("Disconnect Browsers") { bridge.revokeSessions() }
+                        .disabled(bridge.connectedOrigins.isEmpty)
+                    Button("Set Up Chrome / Edge…") { BrowserExtensionSetup.install() }
+                    Button("Safari Extension Settings…") {
+                        SFSafariApplication.showPreferencesForExtension(
+                            withIdentifier: "com.hildgyorgy.DropViewRender.SafariExtension") { _ in }
+                    }
+                    Divider()
+                    Button("Quit Drop & View Render") { NSApp.terminate(nil) }
+                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                .menuStyle(.borderlessButton).fixedSize()
+                .accessibilityLabel("App settings and quit")
+            }
+            .padding(20)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Button { model.openFiles() } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: targeted ? "tray.and.arrow.down.fill" : "square.and.arrow.down")
+                                .font(.system(size: 28, weight: .light))
+                            Text("Drop a scene here").font(.headline)
+                            Text(".dvrender or .glb · or click to browse")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 22)
+                        .background(Color.accentColor.opacity(targeted ? 0.16 : 0.05), in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5])))
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    .onDrop(of: [.fileURL], isTargeted: $targeted) { model.acceptDrop($0) }
+
+                    if let active = model.jobs.first(where: { $0.state == .rendering }) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Label("RENDERING", systemImage: "circle.dotted.circle.fill")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(.tint)
+                                Spacer()
+                                RenderTimeLabel(job: active, compact: true)
+                                Button { model.cancelRender() } label: { Image(systemName: "stop.fill") }
+                                    .help("Cancel render and pause queue")
+                            }
+                            Text(active.displayName ?? active.inputURL.lastPathComponent).lineLimit(1)
+                            if let progress = active.progress { ProgressView(value: progress) }
+                            else { ProgressView().progressViewStyle(.linear) }
+                        }.padding(14).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                    } else if model.preparingBlenderJobID != nil {
+                        HStack {
+                            ProgressView().controlSize(.small)
+                            Text("Preparing scene for Blender…").font(.callout)
+                            Spacer()
+                            Button("Cancel") { model.cancelRender() }
+                        }
+                    }
+
+                    if let job = model.jobs.first(where: { $0.id == model.selectedJobID }) {
+                        sceneActions(job)
+                    }
+                    if !model.jobs.isEmpty {
+                        HStack {
+                            Text("SCENES").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(model.jobs.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        ForEach(model.jobs.reversed()) { job in
+                            Button { model.selectedJobID = job.id } label: {
+                                JobRow(job: job).padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(model.selectedJobID == job.id ? Color.accentColor.opacity(0.10) : Color.clear,
+                                                in: RoundedRectangle(cornerRadius: 10))
+                            }.buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Scene Settings & Logs…") { model.selectedJobID = job.id; showDetails() }
+                                Button("Remove Scene") { model.remove(job.id) }
+                                    .disabled(job.state == .rendering || model.preparingBlenderJobID == job.id)
+                            }
+                        }
+                    } else {
+                        Text("Send a scene from Drop & View, or drop a saved package above. Choose whether to render it or open it in Blender.")
+                            .font(.callout).foregroundStyle(.secondary).padding(.vertical, 8)
+                    }
+                }.padding(.horizontal, 20).padding(.bottom, 16)
+            }
+            Divider()
+            HStack(spacing: 6) {
+                Circle().fill(model.blender.executableURL == nil ? .orange : .green).frame(width: 6, height: 6)
+                Text(model.blender.executableURL == nil ? "Choose Blender to get started" : model.blender.title)
+                    .lineLimit(1)
+                Spacer()
+                Button("Settings…", action: showDetails).buttonStyle(.plain).foregroundStyle(.tint)
+            }.font(.caption).foregroundStyle(.secondary).padding(14)
+        }
+        .frame(width: 420, height: 640)
+        .background(.regularMaterial)
+    }
+
+    private func sceneActions(_ job: RenderJob) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(job.displayName ?? job.inputURL.lastPathComponent).font(.headline).lineLimit(1)
+            if let error = job.errorMessage ?? job.blenderViewError {
+                Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+            }
+            Button { model.renderScene(job.id) } label: {
+                Label(model.isRendering ? "Add to Render Queue" : "Render with Cycles", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity).padding(.vertical, 5)
+            }.buttonStyle(.borderedProminent)
+                .disabled(!job.isInputValid || model.blender.executableURL == nil || job.state == .rendering || model.preparingBlenderJobID == job.id)
+            Button { model.viewInBlender(job.id) } label: {
+                Label("Open Scene in Blender", systemImage: "arrow.up.forward.app")
+                    .frame(maxWidth: .infinity).padding(.vertical, 5)
+            }.buttonStyle(.bordered)
+                .disabled(!job.isInputValid || model.blender.executableURL == nil || model.isRendering || model.preparingBlenderJobID != nil)
+            if job.state == .finished {
+                Button("Show Render in Finder") { model.reveal(job.outputURL) }
+                    .font(.callout)
+            }
+        }
+    }
+}

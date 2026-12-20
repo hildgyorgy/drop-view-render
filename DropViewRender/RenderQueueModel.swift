@@ -331,6 +331,21 @@ final class RenderQueueModel: ObservableObject {
         }
     }
 
+    /// Schedule only this scene; opening other files does not implicitly render them.
+    func renderScene(_ id: UUID) {
+        guard blender.executableURL != nil,
+              let index = jobs.firstIndex(where: { $0.id == id && $0.isInputValid }),
+              jobs[index].state != .rendering, preparingBlenderJobID != id,
+              !pendingBrowserJobs.contains(id) else { return }
+        jobs[index].state = .queued
+        jobs[index].errorMessage = nil
+        selectOutputForRun(at: index)
+        submittedSettings[id] = jobs[index].resolvedSettings
+        pendingBrowserJobs.append(id)
+        browserQueuePaused = false
+        startPendingBrowserJobIfIdle()
+    }
+
     func startQueue() {
         guard canStart, process == nil else { return }
         singleJobID = nil

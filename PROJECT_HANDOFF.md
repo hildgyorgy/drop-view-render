@@ -383,3 +383,34 @@ Complete and harden the native SwiftUI application and bundled Python adapter:
 - [x] Retire the copied Terminal/AppleScript droplet after the native app
       completed a full-quality `.dvrender` render.
 
+
+
+## macOS menu-bar UI prototype
+
+The app delegate now owns the queue/bridge for the entire application lifetime.
+Startup installs an NSStatusItem/NSPopover and starts the bridge independently of
+any SwiftUI window appearance. LSUIElement/accessory activation suppresses the
+Dock icon and automatic main window. The status icon accepts file drops; Finder
+open/reopen events reveal the compact panel. The panel offers explicit per-scene
+render scheduling, Open Scene in Blender, progress/cancel, scene selection,
+Finder reveal and browser/setup/quit controls. Existing detailed ContentView is
+retained in an optional resizable Scene Settings window.
+
+`renderScene` schedules only the requested valid scene through the existing
+serial pending-job machinery, with immutable accepted settings and duplicate
+protection. Browser auto-render behavior and the production adapter are unchanged.
+Multiple files opened/dropped remain selectable; no file is automatically rendered
+merely because it was opened. Preparing Blender still waits for the renderer to
+be idle. The UI prototype is local source/build only, not a new signed release.
+
+Validation: unsigned Debug build succeeded for app, embedded Safari extension and
+native helper; plist validation and git diff whitespace checks passed. The new
+MenuBarQueueSmoke completed two real 64×48 / one-sample Cycles renders, verified
+immutable waiting-job settings and left an unrelated opened scene idle. Existing
+BlenderViewSmoke passed native scene preparation, unchanged PNG/job, duplicate
+protection and quit cancellation. The development app was launched from
+`.build/menu-bar/Build/Products/Debug`; its process owns the loopback listener and
+an unpaired status request correctly returned pairing_required without opening
+a panel. Computer Use could not access the windowless status app (noWindowsAvailable),
+so visual layout, icon/panel drag-and-drop and live extension interaction still
+need manual acceptance. No installed app replacement or release publication.

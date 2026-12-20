@@ -6,6 +6,22 @@ Drop & View remains the browser-based viewer, material editor and scene composer
 Drop & View Render receives a materialized `.glb` model or a portable
 `.dvrender` scene package and produces a final image through Blender/Cycles.
 
+## macOS menu-bar interface (local development)
+
+The macOS app now lives in the menu bar, without an automatic main window or
+Dock icon. Click the cube icon for a compact scene panel, or drop `.dvrender` /
+`.glb` files directly onto the icon or the panel. Opening a scene offers
+**Render with Cycles** and **Open Scene in Blender**. Render requests schedule
+only that scene; other opened files remain idle until explicitly requested.
+Requests made while rendering join the serial queue with frozen settings.
+The panel shows live progress, elapsed time, cancellation and Finder reveal.
+**Settings…** opens the detailed scene controls/logs; closing that window leaves
+the companion and browser connection running. Use the panel menu to quit.
+Browser submissions still render automatically through the existing extension
+connection, even if the panel has never been opened. Blender scene preparation
+remains unavailable during a render. This source UI prototype has not replaced
+the published signed/notarized v0.3.0 release.
+
 ## Current state
 
 The repository is a native SwiftUI macOS application. It:
@@ -218,7 +234,7 @@ environment from [Poly Haven](https://polyhaven.com), distributed under CC0.
 
 The production application is a native SwiftUI macOS app with:
 
-- a minimal drag-and-drop window;
+- a compact menu-bar panel with drag and drop and optional detailed settings;
 - `.dvrender` file association;
 - Blender discovery and diagnostics;
 - render presets and editable output settings;
